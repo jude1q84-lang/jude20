@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>トラックバイアス判定アプリ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+  <style>
+    body {
+      background-color: #0b1329;
+      color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    
+    /* ボタンタップ誤作動防止 */
+    button, select {
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* カスタムスクロールバー */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+
+    .bg-card {
+      background-color: #111a30;
+    }
+    .bg-inner-box {
+      background-color: #17233f;
+    }
+
+    /* 判定ハイライト */
+    .highlight-red {
+      background-color: #f87171 !important;
+      color: #0f172a !important;
+      font-weight: bold;
+    }
+    .highlight-blue {
+      background-color: #60a5fa !important;
+      color: #0f172a !important;
+      font-weight: bold;
+    }
+    .highlight-yellow {
+      background-color: #facc15 !important;
+      color: #0f172a !important;
+      font-weight: bold;
+    }
+    
+    /* 穴バイアスプルダウン用枠線 */
+    .hole-border-red {
+      border: 2px solid #ef4444 !important;
+      background-color: #ef444422 !important;
+      color: #f87171 !important;
+    }
+    .hole-border-blue {
+      border: 2px solid #3b82f6 !important;
+      background-color: #3b82f622 !important;
+      color: #60a5fa !important;
+    }
+  </style>
+</head>
+<body class="p-2 sm:p-4 min-h-screen space-y-3 max-w-7xl mx-auto">
+
+  <!-- ヘッダー -->
+  <div class="flex justify-between items-center bg-slate-900/90 px-4 py-3 rounded-xl border border-slate-800 shadow-md">
+    <h1 class="text-base sm:text-lg font-bold text-sky-400 flex items-center gap-2">
+      <i class="fa-solid fa-horse-head"></i> トラックバイアス判定
+    </h1>
+    <button onclick="resetAllData()" class="px-3 py-1 bg-rose-600/80 hover:bg-rose-600 text-white rounded text-xs font-semibold transition flex items-center gap-1">
+      <i class="fa-solid fa-rotate-left"></i> 全リセット
+    </button>
+  </div>
+
+  <!-- コース選択・追加 アコーディオンバー -->
+  <div class="bg-slate-900/80 rounded-xl border border-slate-800 overflow-hidden shadow-md">
+    <div onclick="toggleCourseSelector()" class="p-3 flex justify-between items-center cursor-pointer hover:bg-slate-800/50 transition">
+      <div class="flex items-center gap-2 font-bold text-slate-200 text-sm sm:text-base">
+        <span class="text-purple-400 text-lg">＋</span>
+        <span>コース選択・追加</span>
+        <span class="text-xs text-slate-400 font-normal">（タップで展開）</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="selected-count-badge" class="bg-amber-500/20 text-amber-400 border border-amber-500/40 text-xs px-2 py-0.5 rounded-full font-bold">
+          0件選択中 ▼
+        </span>
+      </div>
+    </div>
+
+    <!-- コース選択ドロップダウンエリア -->
+    <div id="course-selector-body" class="hidden p-3 border-t border-slate-800 bg-slate-950/60 space-y-3">
+      <div class="text-xs text-slate-400">表示したい競馬場にチェックを入れてください：</div>
+      
+      <!-- 中央・地方競馬場リスト -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 text-xs">
+        <!-- JSで動的生成 -->
+      </div>
+    </div>
+  </div>
+
+  <!-- 競馬場（コース）カードコンテナ -->
+  <div id="courses-container" class="space-y-3">
+    <!-- 各競馬場カードがここにレンダリングされます -->
+  </div>
+
+  <!-- カスタム確認モーダル（confirm()の代替でリセットが確実に動作するようにします） -->
+  <div id="custom-modal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl p-5 max-w-sm w-full shadow-2xl space-y-4">
+      <div class="text-slate-100 font-bold text-sm" id="modal-message">確認</div>
+      <div class="flex justify-end gap-2 text-xs">
+        <button id="modal-cancel" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition">キャンセル</button>
+        <button id="modal-ok" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold transition">実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ルールガイド -->
+  <div class="bg-slate-900/80 rounded-xl p-4 border border-slate-800 text-xs text-slate-300 space-y-2 shadow-md">
+    <div class="font-bold text-sky-400 flex items-center gap-1.5 border-b border-slate-800 pb-1.5">
+      <i class="fa-solid fa-circle-info"></i> バイアス判定詳細ルール
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1 text-[11px] leading-relaxed">
+      <div>
+        <span class="text-amber-400 font-bold">■ 【1】枠バイアス（内外比 ＝ 内枠 ÷ 外枠）</span><br>
+        ※全頭3着以内馬対象（5枠除外）。差1以下はフラット（無色）<br>
+        ・2.00以上 ➔ 内枠【赤】（強） / 1.60〜1.99 ➔ 内枠【青】（中）<br>
+        ・0.626〜1.59 ➔ 枠フラット（無色）<br>
+        ・0.50〜0.625 ➔ 外枠【青】（中） / 0.499以下 ➔ 外枠【赤】（強）<br>
+        ※片方0頭時: 3頭以上で【赤】(強) / 1〜2頭で【青】(中)
+      </div>
+      <div>
+        <span class="text-amber-400 font-bold">■ 【2】脚質バイアス（差追支配率 ＝ 差追P ÷ (有効R×3) × 100）</span><br>
+        ※ポイント換算: 差し＝1P / 追込＝2P<br>
+        ・24.9%以下 ➔ 逃先【赤】（強） / 25.0〜44.9% ➔ 逃先【青】（中）<br>
+        ・45.0〜64.9% ➔ フラット（無色）<br>
+        ・65.0〜79.9% ➔ 差追【青】（中） / 80.0%以上 ➔ 差追【赤】（強）
+      </div>
+      <div>
+        <span class="text-amber-400 font-bold">■ 【3】穴バイアス判定（選択P ÷ 有効R数 × 100）</span><br>
+        ・対象: 13頭以上＝7人以下 / 12頭以下＝6人以下の3着以内馬<br>
+        ・配点: 6〜7人＝0.5P / 8〜9人＝1.0P / 10人以下＝1.5P<br>
+        ・40%未満 ➔ 無色<br>
+        ・40〜64.9% ➔ 穴中【青枠】 / 65%以上 ➔ 穴強【赤枠】
+      </div>
+      <div>
+        <span class="text-amber-400 font-bold">■ 【4】上がりバイアス判定（芝1400m以上対象）</span><br>
+        ・<span class="text-blue-400 font-bold">タフ弱🟦</span>: S 36.0s〜 / M・H 36.5s〜（33.9s以下0 / 馬場不問）<br>
+        ・<span class="text-red-400 font-bold">タフ強🟥</span>: S 36.5s〜 / M・H 37.0s〜（33.9s以下0 / 馬場不問）<br>
+        ・<span class="text-blue-400 font-bold">高速弱🟦</span>: 逃先 33.9s以下 / 差追 33.4s以下（36.0s以上0 / 良馬場のみ）<br>
+        ・<span class="text-red-400 font-bold">高速強🟥</span>: 逃先 33.4s以下 / 差追 32.9s以下（35.5s以上0 / 良馬場のみ）
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // プリセット競馬場一覧（中央は芝・ダート分割）
+    const ALL_TRACKS = [
+      "東京(芝)", "東京(ダ)", "中山(芝)", "中山(ダ)", "阪神(芝)", "阪神(ダ)", "京都(芝)", "京都(ダ)",
+      "中京(芝)", "中京(ダ)", "新潟(芝)", "新潟(ダ)", "福島(芝)", "福島(ダ)", "小倉(芝)", "小倉(ダ)",
+      "札幌(芝)", "札幌(ダ)", "函館(芝)", "函館(ダ)",
+      "大井", "川崎", "船橋", "浦和", "門別", "盛岡", "水沢", "金沢", "笠松", "名古屋", "園田", "姫路", "高知", "佐賀"
+    ];
+
+    // デフォルトで選択されるコース
+    const DEFAULT_SELECTED = ["東京(芝)", "東京(ダ)", "大井", "名古屋"];
+
+    // 穴バイアス選択肢（0〜20, 0.5刻み）
+    const HOLE_OPTIONS = [];
+    for (let i = 0; i <= 20; i += 0.5) {
+      HOLE_OPTIONS.push(i);
+    }
+
+    // アプリの状態
+    let state = {
+      selectedTracks: JSON.parse(localStorage.getItem('tb_selected_tracks')) || DEFAULT_SELECTED,
+      coursesData: JSON.parse(localStorage.getItem('tb_courses_data')) || {}
+    };
+
+    // 初期化・データ整合性チェック
+    function initData() {
+      ALL_TRACKS.forEach(track => {
+        if (!state.coursesData[track]) {
+          state.coursesData[track] = {
+            raceCount: 1,
+            exclude: 0,
+            inside: 0,
+            outside: 0,
+            chaser: 0,
+            holeInside: 0,
+            holeOutside: 0,
+            holeFront: 0,
+            holeChaser: 0,
+            tough: 0,
+            fast: 0
+          };
+        }
+      });
+      saveState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem('tb_selected_tracks', JSON.stringify(state.selectedTracks));
+        localStorage.setItem('tb_courses_data', JSON.stringify(state.coursesData));
+      } catch (e) {
+        console.error("データ保存に失敗しました:", e);
+      }
+    }
+
+    // ページを閉じる・離脱する直前にも確実に保存
+    window.addEventListener('beforeunload', saveState);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        saveState();
+      }
+    });
+
+    // カスタム確認ダイアログ表示関数
+    function showConfirmModal(message, onConfirm) {
+      const modal = document.getElementById('custom-modal');
+      const msgEl = document.getElementById('modal-message');
+      const okBtn = document.getElementById('modal-ok');
+      const cancelBtn = document.getElementById('modal-cancel');
+
+      msgEl.innerText = message;
+      modal.classList.remove('hidden');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        okBtn.onclick = null;
+        cancelBtn.onclick = null;
+      };
+
+      okBtn.onclick = () => {
+        cleanup();
+        onConfirm();
+      };
+
+      cancelBtn.onclick = () => {
+        cleanup();
+      };
+    }
+
+    function resetAllData() {
+      showConfirmModal("全てのデータを初期化しますか？", () => {
+        localStorage.removeItem('tb_selected_tracks');
+        localStorage.removeItem('tb_courses_data');
+        state.selectedTracks = [...DEFAULT_SELECTED];
+        state.coursesData = {};
+        initData();
+        render();
+      });
+    }
+
+    function toggleCourseSelector() {
+      const el = document.getElementById('course-selector-body');
+      el.classList.toggle('hidden');
+    }
+
+    function toggleTrackSelection(track) {
+      if (state.selectedTracks.includes(track)) {
+        state.selectedTracks = state.selectedTracks.filter(t => t !== track);
+      } else {
+        state.selectedTracks.push(track);
+      }
+      saveState();
+      render();
+    }
+
+    function updateVal(track, field, delta) {
+      const item = state.coursesData[track];
+      if (!item) return;
+
+      item[field] = Math.max(0, (item[field] || 0) + delta);
+      saveState();
+      render();
+    }
+
+    function setHoleVal(track, field, val) {
+      const item = state.coursesData[track];
+      if (!item) return;
+      item[field] = parseFloat(val);
+      saveState();
+      render();
+    }
+
+    function setSelectVal(track, field, val) {
+      const item = state.coursesData[track];
+      if (!item) return;
+      item[field] = parseInt(val);
+      saveState();
+      render();
+    }
+
+    function resetCourse(track) {
+      showConfirmModal(`${track} のデータをリセットしますか？`, () => {
+        state.coursesData[track] = {
+          raceCount: 1,
+          exclude: 0,
+          inside: 0,
+          outside: 0,
+          chaser: 0,
+          holeInside: 0,
+          holeOutside: 0,
+          holeFront: 0,
+          holeChaser: 0,
+          tough: 0,
+          fast: 0
+        };
+        saveState();
+        render();
+      });
+    }
+
+    function removeCourse(track) {
+      state.selectedTracks = state.selectedTracks.filter(t => t !== track);
+      saveState();
+      render();
+    }
+
+    function moveCourse(track, direction) {
+      const idx = state.selectedTracks.indexOf(track);
+      if (idx < 0) return;
+      const newIdx = idx + direction;
+      if (newIdx < 0 || newIdx >= state.selectedTracks.length) return;
+
+      const temp = state.selectedTracks[idx];
+      state.selectedTracks[idx] = state.selectedTracks[newIdx];
+      state.selectedTracks[newIdx] = temp;
+
+      saveState();
+      render();
+    }
+
+    // 穴バイアス表示スタイル取得（判定計算: 選択ポイント ÷ 有効R数）
+    function getHoleStyle(holeP, effR) {
+      if (effR <= 0 || holeP <= 0) return '';
+      const rate = (holeP / effR) * 100;
+      if (rate >= 65.0) return 'hole-border-red font-bold';
+      if (rate >= 40.0) return 'hole-border-blue font-bold';
+      return '';
+    }
+
+    // 穴バイアスのテキストラベル取得
+    function getHoleLabel(holeP, effR) {
+      if (effR <= 0 || holeP <= 0) return '';
+      const rate = (holeP / effR) * 100;
+      if (rate >= 65.0) return ' [穴強]';
+      if (rate >= 40.0) return ' [穴中]';
+      return '';
+    }
+
+    // 上がりバイアス（タフ・高速）のスタイル取得
+    function getSelectStyle(val) {
+      if (val === 1) return 'highlight-blue';
+      if (val === 2) return 'highlight-red';
+      return '';
+    }
+
+    // 画面再描画
+    function render() {
+      // 1. コース選択チェックボックスの描画
+      const selectorContainer = document.querySelector('#course-selector-body .grid');
+      selectorContainer.innerHTML = ALL_TRACKS.map(track => {
+        const isChecked = state.selectedTracks.includes(track);
+        return `
+          <label class="flex items-center gap-1.5 p-1.5 rounded bg-slate-900 border border-slate-800 cursor-pointer hover:bg-slate-800 transition text-slate-200">
+            <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleTrackSelection('${track}')" class="rounded accent-sky-500">
+            <span class="font-medium">${track}</span>
+          </label>
+        `;
+      }).join('');
+
+      document.getElementById('selected-count-badge').innerText = `${state.selectedTracks.length}件選択中 ▼`;
+
+      // 2. コースカードの描画
+      const container = document.getElementById('courses-container');
+      container.innerHTML = '';
+
+      if (state.selectedTracks.length === 0) {
+        container.innerHTML = `
+          <div class="p-8 text-center text-slate-500 bg-slate-900/50 rounded-xl border border-slate-800">
+            「＋コース選択・追加」から表示する競馬場を選択してください。
+          </div>
+        `;
+        return;
+      }
+
+      state.selectedTracks.forEach(track => {
+        const item = state.coursesData[track] || {};
+        const effR = Math.max(0, (item.raceCount || 0) - (item.exclude || 0));
+
+        // 【1】枠バイアス計算 (内外比 ＝ 内枠 ÷ 外枠, 1差以下フラット)
+        let insideStyle = 'bg-slate-800 text-slate-200';
+        let outsideStyle = 'bg-slate-800 text-slate-200';
+        let insideLabel = '';
+        let outsideLabel = '';
+        const inVal = item.inside || 0;
+        const outVal = item.outside || 0;
+        const diffFrame = Math.abs(inVal - outVal);
+
+        if (effR > 0 && diffFrame > 1) {
+          if (outVal === 0) {
+            if (inVal >= 3) { insideStyle = 'highlight-red'; insideLabel = ' 内強'; }
+            else if (inVal >= 1) { insideStyle = 'highlight-blue'; insideLabel = ' 内中'; }
+          } else if (inVal === 0) {
+            if (outVal >= 3) { outsideStyle = 'highlight-red'; outsideLabel = ' 外強'; }
+            else if (outVal >= 1) { outsideStyle = 'highlight-blue'; outsideLabel = ' 外中'; }
+          } else {
+            const ratio = inVal / outVal;
+            if (ratio >= 2.00) {
+              insideStyle = 'highlight-red';
+              insideLabel = ' 内強';
+            } else if (ratio >= 1.60) {
+              insideStyle = 'highlight-blue';
+              insideLabel = ' 内中';
+            } else if (ratio <= 0.499) {
+              outsideStyle = 'highlight-red';
+              outsideLabel = ' 外強';
+            } else if (ratio <= 0.625) {
+              outsideStyle = 'highlight-blue';
+              outsideLabel = ' 外中';
+            }
+          }
+        }
+
+        // 【2】脚質バイアス計算 (差追支配率 ＝ 差追P ÷ (有効R×3) × 100)
+        let frontStyle = 'bg-slate-800 text-slate-300';
+        let chaserStyle = 'bg-slate-800 text-slate-200';
+        let frontLabel = '';
+        let chaserLabel = '';
+
+        if (effR > 0) {
+          if (effR === 1 && item.chaser === 1) {
+            // 有効R1かつ差し1Pはフラット
+            frontStyle = 'bg-slate-800 text-slate-300';
+            frontLabel = '';
+          } else if (effR === 1 && (item.chaser || 0) === 0) {
+            // 有効R1かつ差し0P（逃先のみ）の場合は「逃先中」
+            frontStyle = 'highlight-blue';
+            frontLabel = '逃先中';
+          } else {
+            const rate = ((item.chaser || 0) / (effR * 3)) * 100;
+            if (rate <= 24.9) {
+              frontStyle = 'highlight-red';
+              frontLabel = '逃先強';
+            } else if (rate <= 44.9) {
+              frontStyle = 'highlight-blue';
+              frontLabel = '逃先中';
+            } else if (rate >= 80.0) {
+              chaserStyle = 'highlight-red';
+              chaserLabel = ' 差追強';
+            } else if (rate >= 65.0) {
+              chaserStyle = 'highlight-blue';
+              chaserLabel = ' 差追中';
+            }
+          }
+        }
+
+        // 上がりバイアス（タフ・高速）のテキストラベル取得
+        const getToughLabel = (val) => {
+          if (val === 1) return ' タフ弱';
+          if (val === 2) return ' タフ強';
+          return '';
+        };
+        const getFastLabel = (val) => {
+          if (val === 1) return ' 高速弱';
+          if (val === 2) return ' 高速強';
+          return '';
+        };
+
+        // 穴バイアスプルダウンオプション生成
+        const makeHoleOptions = (curVal) => {
+          return HOLE_OPTIONS.map(v => `<option value="${v}" ${curVal === v ? 'selected' : ''}>${v}</option>`).join('');
+        };
+
+        const cardHtml = `
+          <div class="bg-card p-3 rounded-xl border border-slate-800 shadow-lg space-y-2.5">
+            
+            <!-- 上段: 競馬場名・全R・穴バイアスプルダウン群 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+              
+              <!-- 左: 競馬場名 & 全Rカウンター -->
+              <div class="flex items-center gap-2">
+                <span class="text-amber-400 font-extrabold text-base sm:text-lg">${track}</span>
+                
+                <div class="flex items-center gap-1 bg-slate-900 px-2 py-1 rounded border border-slate-800 text-xs">
+                  <span class="text-slate-400">全R:</span>
+                  <button onclick="updateVal('${track}', 'raceCount', -1)" class="w-5 h-5 bg-slate-800 hover:bg-slate-700 rounded font-bold text-slate-300 flex items-center justify-center">-</button>
+                  <span class="w-5 text-center font-bold text-sky-400">${item.raceCount || 0}</span>
+                  <button onclick="updateVal('${track}', 'raceCount', 1)" class="w-5 h-5 bg-slate-800 hover:bg-slate-700 rounded font-bold text-slate-300 flex items-center justify-center">+</button>
+                  <span class="text-slate-400 text-[11px] ml-1">(有効:${effR})</span>
+                </div>
+              </div>
+
+              <!-- 右: 穴バイアス プルダウン4種（内穴・外穴・逃先穴・差追穴） -->
+              <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                
+                <div class="flex items-center gap-1 bg-slate-900/90 px-1.5 py-0.5 rounded border border-slate-800">
+                  <span class="text-slate-400 text-[11px]">内穴${getHoleLabel(item.holeInside, effR)}</span>
+                  <select onchange="setHoleVal('${track}', 'holeInside', this.value)" class="bg-slate-800 text-slate-100 font-bold rounded px-1 py-0.5 border border-slate-700 text-xs focus:outline-none ${getHoleStyle(item.holeInside, effR)}">
+                    ${makeHoleOptions(item.holeInside)}
+                  </select>
+                </div>
+
+                <div class="flex items-center gap-1 bg-slate-900/90 px-1.5 py-0.5 rounded border border-slate-800">
+                  <span class="text-slate-400 text-[11px]">外穴${getHoleLabel(item.holeOutside, effR)}</span>
+                  <select onchange="setHoleVal('${track}', 'holeOutside', this.value)" class="bg-slate-800 text-slate-100 font-bold rounded px-1 py-0.5 border border-slate-700 text-xs focus:outline-none ${getHoleStyle(item.holeOutside, effR)}">
+                    ${makeHoleOptions(item.holeOutside)}
+                  </select>
+                </div>
+
+                <div class="flex items-center gap-1 bg-slate-900/90 px-1.5 py-0.5 rounded border border-slate-800">
+                  <span class="text-slate-400 text-[11px]">逃先穴${getHoleLabel(item.holeFront, effR)}</span>
+                  <select onchange="setHoleVal('${track}', 'holeFront', this.value)" class="bg-slate-800 text-slate-100 font-bold rounded px-1 py-0.5 border border-slate-700 text-xs focus:outline-none ${getHoleStyle(item.holeFront, effR)}">
+                    ${makeHoleOptions(item.holeFront)}
+                  </select>
+                </div>
+
+                <div class="flex items-center gap-1 bg-slate-900/90 px-1.5 py-0.5 rounded border border-slate-800">
+                  <span class="text-slate-400 text-[11px]">差追穴${getHoleLabel(item.holeChaser, effR)}</span>
+                  <select onchange="setHoleVal('${track}', 'holeChaser', this.value)" class="bg-slate-800 text-slate-100 font-bold rounded px-1 py-0.5 border border-slate-700 text-xs focus:outline-none ${getHoleStyle(item.holeChaser, effR)}">
+                    ${makeHoleOptions(item.holeChaser)}
+                  </select>
+                </div>
+
+                <!-- 右端操作アイコン -->
+                <div class="flex items-center gap-1 ml-1 text-slate-400">
+                  <button onclick="moveCourse('${track}', -1)" title="上へ移動" class="p-1 hover:text-slate-200 text-xs">▲</button>
+                  <button onclick="moveCourse('${track}', 1)" title="下へ移動" class="p-1 hover:text-slate-200 text-xs">▼</button>
+                  <button onclick="resetCourse('${track}')" title="リセット" class="p-1 hover:text-amber-400 text-xs">↺</button>
+                  <button onclick="removeCourse('${track}')" title="削除" class="p-1 hover:text-rose-400 text-xs">✕</button>
+                </div>
+
+              </div>
+
+            </div>
+
+            <!-- 下段: 数値入力 & バイアス判定コントロール行 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              
+              <div class="flex flex-wrap items-center gap-2">
+                
+                <!-- 内(1-4) -->
+                <div class="flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-800 transition ${insideStyle}">
+                  <span class="font-medium text-[11px]">内(1-4)${insideLabel}</span>
+                  <button onpointerdown="startLongPress(event, '${track}', 'inside', -1)" class="w-5 h-5 bg-slate-900/60 hover:bg-slate-900 rounded font-bold flex items-center justify-center text-slate-200">-</button>
+                  <span class="w-5 text-center font-bold text-sm">${item.inside || 0}</span>
+                  <button onpointerdown="startLongPress(event, '${track}', 'inside', 1)" class="w-5 h-5 bg-slate-900/60 hover:bg-slate-900 rounded font-bold flex items-center justify-center text-slate-200">+</button>
+                </div>
+
+                <!-- 外(6-8) -->
+                <div class="flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-800 transition ${outsideStyle}">
+                  <span class="font-medium text-[11px]">外(6-8)${outsideLabel}</span>
+                  <button onpointerdown="startLongPress(event, '${track}', 'outside', -1)" class="w-5 h-5 bg-slate-900/60 hover:bg-slate-900 rounded font-bold flex items-center justify-center text-slate-200">-</button>
+                  <span class="w-5 text-center font-bold text-sm">${item.outside || 0}</span>
+                  <button onpointerdown="startLongPress(event, '${track}', 'outside', 1)" class="w-5 h-5 bg-slate-900/60 hover:bg-slate-900 rounded font-bold flex items-center justify-center text-slate-200">+</button>
+                </div>
+
+                <!-- 逃先 判定表示 -->
+                <div class="px-2.5 py-1 rounded-lg border border-slate-800 text-[11px] font-bold ${frontStyle}">
+                  ${frontLabel || '逃先'}
+                </div>
+
+                <!-- 差追(P) -->
+                <div class="flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-800 transition ${chaserStyle}">
+                  <span class="font-medium text-[11px]">差追(P)${chaserLabel}</span>
+                  <button onpointerdown="startLongPress(event, '${track}', 'chaser', -1)" class="w-5 h-5 bg-slate-900/60 hover:bg-slate-900 rounded font-bold flex items-center justify-center text-slate-200">-</button>
+                  <span class="w-5 text-center font-bold text-sm">${item.chaser || 0}</span>
+                  <button onpointerdown="startLongPress(event, '${track}', 'chaser', 1)" class="w-5 h-5 bg-slate-900/60 hover:bg-slate-900 rounded font-bold flex items-center justify-center text-slate-200">+</button>
+                </div>
+
+                <!-- タフ 上がりバイアス -->
+                <div class="flex items-center gap-1 bg-slate-900 px-2 py-1 rounded-lg border border-slate-800 transition ${getSelectStyle(item.tough)}">
+                  <span class="font-medium text-[11px] ${item.tough ? 'text-slate-900' : 'text-slate-400'}">タフ${getToughLabel(item.tough)}</span>
+                  <select onchange="setSelectVal('${track}', 'tough', this.value)" class="bg-slate-800 text-slate-200 font-bold rounded px-1 py-0.5 border border-slate-700 text-xs focus:outline-none">
+                    <option value="0" ${item.tough === 0 ? 'selected' : ''}>-</option>
+                    <option value="1" ${item.tough === 1 ? 'selected' : ''}>弱</option>
+                    <option value="2" ${item.tough === 2 ? 'selected' : ''}>強</option>
+                  </select>
+                </div>
+
+                <!-- 高速 上がりバイアス -->
+                <div class="flex items-center gap-1 bg-slate-900 px-2 py-1 rounded-lg border border-slate-800 transition ${getSelectStyle(item.fast)}">
+                  <span class="font-medium text-[11px] ${item.fast ? 'text-slate-900' : 'text-slate-400'}">高速${getFastLabel(item.fast)}</span>
+                  <select onchange="setSelectVal('${track}', 'fast', this.value)" class="bg-slate-800 text-slate-200 font-bold rounded px-1 py-0.5 border border-slate-700 text-xs focus:outline-none">
+                    <option value="0" ${item.fast === 0 ? 'selected' : ''}>-</option>
+                    <option value="1" ${item.fast === 1 ? 'selected' : ''}>弱</option>
+                    <option value="2" ${item.fast === 2 ? 'selected' : ''}>強</option>
+                  </select>
+                </div>
+
+              </div>
+
+              <!-- 右端: 除外(R) カウンター -->
+              <div class="flex items-center gap-1 bg-slate-900 px-2 py-1 rounded-lg border border-slate-800 ml-auto">
+                <span class="text-slate-400 text-[11px]">除外(R)</span>
+                <button onpointerdown="startLongPress(event, '${track}', 'exclude', -1)" class="w-5 h-5 bg-slate-800 hover:bg-slate-700 rounded font-bold flex items-center justify-center text-slate-300">-</button>
+                <span class="w-4 text-center font-bold text-slate-200">${item.exclude || 0}</span>
+                <button onpointerdown="startLongPress(event, '${track}', 'exclude', 1)" class="w-5 h-5 bg-slate-800 hover:bg-slate-700 rounded font-bold flex items-center justify-center text-slate-300">+</button>
+              </div>
+
+            </div>
+
+          </div>
+        `;
+
+        container.innerHTML += cardHtml;
+      });
+    }
+
+    // 長押し・連射（早送り）およびダブルタップ防止処理
+    let pressTimer = null;
+    let pressInterval = null;
+
+    function startLongPress(e, track, field, delta) {
+      // ダブルタップ・タッチ重複イベントを防止
+      if (e.cancelable) e.preventDefault();
+      
+      // 指を離したとき/カーソルが外れたときにタイマー解除
+      const stop = () => {
+        clearTimeout(pressTimer);
+        clearInterval(pressInterval);
+        window.removeEventListener('pointerup', stop);
+        window.removeEventListener('pointercancel', stop);
+      };
+      window.addEventListener('pointerup', stop);
+      window.addEventListener('pointercancel', stop);
+
+      // まず1回即座に実行
+      updateVal(track, field, delta);
+
+      // 400ms長押しで連射スタート
+      pressTimer = setTimeout(() => {
+        pressInterval = setInterval(() => {
+          updateVal(track, field, delta);
+        }, 120); // 120ms間隔で連続加算
+      }, 400);
+    }
+
+    // 初回起動
+    window.onload = function() {
+      initData();
+      render();
+    };
+  </script>
+</body>
+</html>
